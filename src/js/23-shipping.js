@@ -832,11 +832,92 @@
     saveSoon("sales"); saveSettings(); renderAll();
     toast("اتسجّلت شحنة شيماء #" + r.no + " — دلوقتي ارفع كشفين QP", 4200);
   });
+  /* v195: QP خصمت 11 مرتجع و#201 (إجمالي 920) من فلوس 8 أوردرات اتسلّمت، والاستلامات اتسجّلت بالصافي من غير المرتجعات —
+     فالأوردرات فضلت باين إن ليها فلوس. الكارت بيربط كل مرتجع بالاستلام اللي اتخصم منه: ولا جنيه بيتغيّر في الخزنة ولا الرصيد.
+     اللي بيفضل عند QP: الأوردرات اللي لسه ما اتدفعتش بس. */
+  var FIX195 = {
+    st:[ // [الاستلام، مبلغه، أوردره، المرتجعات اللي اتخصمت منه]
+      ["mw9luprep24zs", 80, "mw6acqzmuzleo", ["mvjbe2bg5dah8", "mvjgx9ef0v8bv", "mvu2t11ll3cvi"]],
+      ["mwnt2j7onmvrb", 470, "mwhpr7km039fu", ["mw8927pejkal3", "mwdjopikbkp73", "mwukbgbzji9vd"]],
+      ["mx3cre5rk2hxl", 90, "mwt9akt6zyqk5", ["mwf8mw6w4l8z8", "mwmcmv4ynfktx"]],
+      ["mxaidce7etj8w", 520, "mx4mogbxao5ah", ["mx3oqiriearz1"]],
+      ["mxnkaoukluxd1", 245, "mxkc84t0de0xt", ["mx1ujhiish741", "mx4zubktsyg55"]],
+      ["mxrqsd3iol920", 265, "mxkrf51cqyjzf", ["mxenkq7lik4pp"]]
+    ],
+    left:{ mvcr6wihmdi32:25, mw6acqzmuzleo:265, mwhpr7km039fu:190, mwouqw8p51l62:30, mwt9akt6zyqk5:190, mx4mogbxao5ah:15, mxkc84t0de0xt:110, mxkrf51cqyjzf:95,
+           mvjbe2bg5dah8:-100, mvjgx9ef0v8bv:-100, mvu2t11ll3cvi:-90, mw8927pejkal3:-95, mwdjopikbkp73:-95, mwf8mw6w4l8z8:-105, mwmcmv4ynfktx:-95, mwukbgbzji9vd:-20,
+           mx3oqiriearz1:-15, mx1ujhiish741:-20, mx4zubktsyg55:-90, mxenkq7lik4pp:-95 }
+  }, fix195Later = false;
+  function fix195St(id){ return live("cash").find(function(c){ return c.id === id; }) || null; }
+  function fix195Why(){
+    var w = [], m = shipPendMap();
+    FIX195.st.forEach(function(x){
+      var c = fix195St(x[0]);
+      if(!c || c.type !== "settle" || squish(c.shipCo) !== "QP" || Math.abs((Number(c.amount)||0) - x[1]) > 0.009 || (c.orders || []).join() !== x[2]) w.push("استلام اتغيّر");
+      else if(isLocked(c.date)) w.push("الفترة مقفولة");
+    });
+    Object.keys(FIX195.left).forEach(function(id){ if(!m[id] || Math.abs(m[id].left - FIX195.left[id]) > 0.009) w.push("أوردر اتغيّر"); });
+    return w;
+  }
+  function fix195Pending(){ return !settings.fix195 && !fix195Later && canEdit() && canMoney() && !fix195Why().length; }
+  // اللي باين دلوقتي عند QP: أوردرات ليها فلوس · مرتجعات عليك
+  function fix195Nums(){
+    pendCache = null; clearMonthly();
+    var m = shipPendMap(), r = { cash:cashBox(), qp:walletOf("QP"), net:netProfitAll(), open:[], pos:0, neg:0 };
+    live("sales").forEach(function(s){
+      if(!viaShip(s) || squish(s.shipCo) !== "QP" || !m[s.id]) return;
+      var l = m[s.id].left;
+      if(l > 0.009){ r.open.push({ s:s, left:l }); r.pos += l; } else if(l < -0.009) r.neg += -l;
+    });
+    return r;
+  }
+  function fix195Run(dry){
+    var C = FIX195.st.map(function(x){ return fix195St(x[0]); }), J = C.map(function(c){ return JSON.stringify(c); }), out;
+    try{
+      C.forEach(function(c, i){
+        c.orders = c.orders.concat(FIX195.st[i][3]);
+        if(!dry){ c.fx = "195"; c.editedBy = me || "غير محدد"; c.at = Date.now(); }
+      });
+      out = fix195Nums();
+    } finally {
+      if(dry){ C.forEach(function(c, i){ Object.keys(c).forEach(function(k){ delete c[k]; }); Object.assign(c, JSON.parse(J[i])); }); fix195Nums(); }
+    }
+    return out;
+  }
+  function fix195HTML(){
+    if(!fix195Pending()) return "";
+    var b = fix195Nums(), a = fix195Run(true), n = function(x){ return esc(money(x)); };
+    var no = function(id){ var s = db.sales.find(function(x){ return x.id === id; }); return "#" + ((s && s.no) || "—"); };
+    var P = Object.keys(FIX195.left).filter(function(id){ return FIX195.left[id] > 0; }), N = Object.keys(FIX195.left).filter(function(id){ return FIX195.left[id] < 0; });
+    return "<div class='panel fx-card' id='fx195'><h3>اقفل الأوردرات اللي QP دفعت فلوسها</h3>" +
+      "<p class='hint'>QP خصمت المرتجعات من فلوس الأوردرات دي. الفلوس دخلت الخزنة بالصافي، بس المرتجع ما اتعلّمش مع الاستلام.</p>" +
+      "<ul class='fx-ul'>" +
+        "<li>أوردرات هتتقفل: <b class='num'>" + P.map(no).join(" · ") + "</b> — باين إن ليها <span class='num'>920</span></li>" +
+        "<li>اللي اتخصم منها: <b class='num'>" + N.map(no).join(" · ") + "</b> — <span class='num'>920</span></li>" +
+        "<li>يفضل عند QP: " + (a.open.map(function(x){ return "<b>#" + esc(x.s.no) + "</b> " + esc(partyName(x.s.partyId)) + " <span class='num'>" + qty(x.left) + "</span>"; }).join(" · ") || "ولا حاجة") + "</li>" +
+      "</ul>" +
+      "<div class='fx-eff'><div><small>الخزنة</small><b class='num'>" + n(b.cash) + " ← " + n(a.cash) + "</b></div>" +
+        "<div><small>رصيد QP</small><b class='num'>" + n(b.qp) + " ← " + n(a.qp) + "</b></div>" +
+        "<div><small>أوردرات ليها فلوس</small><b class='num'>" + qty(b.open.length) + " ← " + qty(a.open.length) + "</b></div>" +
+        "<div><small>صافي الربح</small><b class='num'>" + n(b.net) + " ← " + n(a.net) + "</b></div></div>" +
+      "<div class='fx-a'><button class='act' type='button' id='b-fx195'>اقفلهم</button><button class='tbtn' type='button' id='x-fx195'>بعدين</button></div></div>";
+  }
+  document.addEventListener("click", function(e){
+    if(!e.target.closest) return;
+    if(e.target.closest("#x-fx195")){ fix195Later = true; renderAll(); return; }
+    if(!e.target.closest("#b-fx195")) return;
+    if(!canEdit() || !canMoney()){ toast("مالكش صلاحية تعدّل"); return; }
+    if(settings.fix195 || fix195Why().length){ renderAll(); return; }
+    var r = fix195Run(false);
+    settings.fix195 = { at:Date.now(), by:me || "" };
+    saveSoon("cash"); saveSettings(); renderAll();
+    toast("اتقفلوا — فاضل عند QP " + money(r.qp), 4200);
+  });
   function renderShipCards(){
     var top = document.getElementById("shc-top"), box = document.getElementById("shc-cards");
     if(!top || !box) return;
     stmRender();
-    var fxb = document.getElementById("shc-fix"); if(fxb) fxb.innerHTML = fix192HTML() + fix190HTML();
+    var fxb = document.getElementById("shc-fix"); if(fxb) fxb.innerHTML = fix195HTML() + fix192HTML() + fix190HTML();
     var cos = shipBuckets();
     var S = live("sales");
     var withCourier = S.filter(function(x){ return orderStep(x).k === "inspect"; });
