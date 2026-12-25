@@ -535,66 +535,65 @@
     else if(q[0] === "tab") goTab(q[1]);
     else { goTab(q[0] === "cash" ? "cash" : "purch"); startEdit(q[0], q[1]); }
   });
-  /* v193: كشف فيسبوك 1/11 ← 25/11 فيه 6 شحنات (2,750) — المتسجّل في الخزنة واحدة بس (3/11 · 150).
-     الـ5 الناقصين من الخزنة زي المرة اللي فاتت (v189) · الرسوم 3% مقرّبة لفوق.
-     ورصيد فيسبوك يوم 24/11 = 771.99 (مطابقة 3/11) + اتشحن 2,600 − اتصرف من 4/11 2,530.13 = 841.86. */
-  var FIX193 = { tops:[["2026-11-06",400,412],["2026-11-11",600,618],["2026-11-13",700,721],["2026-11-18",300,309],["2026-11-23",600,618]],
-                 had:8162.4, n:12, last:{ d:"2026-11-03", bal:771.99 }, rec:{ d:"2026-11-24", bal:841.86 } }, fix193Later = false;
-  function fix193Why(){
+  /* v194: كشف فيسبوك 29/11 ← 25/12 فيه 7 شحنات (3,650) — ولا واحدة متسجّلة. من الخزنة زي اللي قبلها · الرسوم 3%.
+     من غير مطابقة رصيد: 25–28/11 مش في الكشف، فالرصيد مش معروف من الورق — إسلام بيطابقه من الشاشة. */
+  var FIX194 = { tops:[["2026-11-29",400,412],["2026-12-02",800,824],["2026-12-07",400,412],["2026-12-09",200,206],["2026-12-15",1000,1030],["2026-12-18",150,155],["2026-12-20",700,721]],
+                 had:10762.4, n:17, last:{ d:"2026-11-24", bal:841.86 } }, fix194Later = false;
+  function fix194Why(){
     var w = [], T = metaTops(), R = metaRecs(), last = R.length ? R[R.length - 1] : null;
     var cr = T.reduce(function(a, c){ return a + metaCredit(c); }, 0);
-    if(T.length !== FIX193.n || Math.abs(cr - FIX193.had) > 0.009) w.push("شحنات فيسبوك في الخزنة اتغيّرت");
-    if(!last || last.d !== FIX193.last.d || Math.abs((Number(last.bal)||0) - FIX193.last.bal) > 0.009) w.push("آخر مطابقة فيسبوك اتغيّرت");
-    FIX193.tops.forEach(function(t){ if(isLocked(t[0])) w.push("فترة " + dShort(t[0]) + " مقفولة"); });
+    if(T.length !== FIX194.n || Math.abs(cr - FIX194.had) > 0.009) w.push("شحنات فيسبوك في الخزنة اتغيّرت");
+    if(!last || last.d !== FIX194.last.d || Math.abs((Number(last.bal)||0) - FIX194.last.bal) > 0.009) w.push("آخر مطابقة فيسبوك اتغيّرت");
+    FIX194.tops.forEach(function(t){ if(isLocked(t[0])) w.push("فترة " + dShort(t[0]) + " مقفولة"); });
     return w;
   }
-  function fix193Pending(){ return !settings.fix193 && !fix193Later && canEdit() && canMoney() && !fix193Why().length; }
-  function fix193Nums(){
+  function fix194Pending(){ return !settings.fix194 && !fix194Later && canEdit() && canMoney() && !fix194Why().length; }
+  function fix194Nums(){
     _mspan = null; clearMonthly();
     return { cash:cashBox(), meta:metaBook().bal, ads:expByCat(null).ads, net:netProfitAll() };
   }
-  function fix193Run(dry){
-    var n0 = db.cash.length, keep = settings.metaRec, t0 = Date.now(), out;
+  function fix194Run(dry){
+    var n0 = db.cash.length, t0 = Date.now(), out;
     try{
-      FIX193.tops.forEach(function(t, i){
+      FIX194.tops.forEach(function(t, i){
         var c = stamp({ date:t[0], type:"expense", cat:"metatop", amount:t[2], credit:t[1], partyId:"", shipCo:"", paidBy:"", svcDays:"", costKind:"var",
-                        src:"", camp:"", note:"شحن فيسبوك " + dShort(t[0]) + " — من كشف فيسبوك", fx:"193" });
+                        src:"", camp:"", note:"شحن فيسبوك " + dShort(t[0]) + " — من كشف فيسبوك", fx:"194" });
         c.made = t0 + i;
         db.cash.push(c);
       });
-      settings.metaRec = (keep || []).concat([{ d:FIX193.rec.d, bal:FIX193.rec.bal, by:"كشف فيسبوك", at:t0 + 100 }]);
-      out = fix193Nums();
+      out = fix194Nums();
     } finally {
-      if(dry){ db.cash.length = n0; settings.metaRec = keep; fix193Nums(); }
+      if(dry){ db.cash.length = n0; fix194Nums(); }
     }
     return out;
   }
-  function fix193HTML(){
-    if(!fix193Pending()) return "";
-    var b = fix193Nums(), a = fix193Run(true), n = function(x){ return esc(money(x)); };
-    return "<div class='panel fx-card' id='fx193'><h3>سجّل شحنات فيسبوك الناقصة</h3>" +
-      "<p class='hint'>كشف فيسبوك (1/11 ← 25/11) فيه 6 شحنات بـ<span class='num'>2,750</span> — المتسجّل في الخزنة واحدة بس (3/11). الـ5 دول اتدفعوا من الخزنة:</p>" +
-      "<ul class='fx-ul'>" + FIX193.tops.map(function(t){
+  function fix194HTML(){
+    if(!fix194Pending()) return "";
+    var b = fix194Nums(), a = fix194Run(true), n = function(x){ return esc(money(x)); };
+    return "<div class='panel fx-card' id='fx194'><h3>سجّل شحنات فيسبوك الناقصة</h3>" +
+      "<p class='hint'>كشف فيسبوك (29/11 ← 25/12) فيه 7 شحنات بـ<span class='num'>3,650</span>، ومفيش ولا واحدة متسجّلة. هيتسجّلوا من الخزنة:</p>" +
+      "<ul class='fx-ul'>" + FIX194.tops.map(function(t){
         return "<li><b>" + esc(dShort(t[0])) + "</b> — <span class='num'>" + qty(t[1]) + "</span> في فيسبوك · <span class='num'>" + qty(t[2]) + "</span> من الخزنة</li>";
       }).join("") +
-        "<li>ورصيد فيسبوك يوم 24/11 = <span class='num'>771.99 + 2,600 − 2,530.13 = 841.86</span> (رصيد 3/11 + اتشحن − اتصرف)</li></ul>" +
+        "</ul>" +
       "<div class='fx-eff'><div><small>الخزنة</small><b class='num'>" + n(b.cash) + " ← " + n(a.cash) + "</b></div>" +
-        "<div><small>رصيد فيسبوك</small><b class='num'>" + n(b.meta) + " ← " + n(a.meta) + "</b></div>" +
+        "<div><small>رصيد فيسبوك قبل المطابقة</small><b class='num'>" + n(b.meta) + " ← " + n(a.meta) + "</b></div>" +
         "<div><small>الإعلانات</small><b class='num'>" + n(b.ads) + " ← " + n(a.ads) + "</b></div>" +
         "<div><small>صافي الربح</small><b class='num'>" + n(b.net) + " ← " + n(a.net) + "</b></div></div>" +
       "<p class='hintline'>رسوم فوري محسوبة 3% زي الشحنات اللي قبلها — لو دفعت مبلغ تاني في أي واحدة، عدّلها من الخزنة بعد التسجيل.</p>" +
-      "<div class='fx-a'><button class='act' type='button' id='b-fx193'>سجّل</button><button class='tbtn' type='button' id='x-fx193'>بعدين</button></div></div>";
+      "<p class='hintline'>صرف الإعلانات نفسه لسه ما بيتخصمش من الربح: بعد التسجيل طابق رصيد فيسبوك من الخانة اللي تحت.</p>" +
+      "<div class='fx-a'><button class='act' type='button' id='b-fx194'>سجّل</button><button class='tbtn' type='button' id='x-fx194'>بعدين</button></div></div>";
   }
   document.addEventListener("click", function(e){
     if(!e.target.closest) return;
-    if(e.target.closest("#x-fx193")){ fix193Later = true; renderAll(); return; }
-    if(!e.target.closest("#b-fx193")) return;
+    if(e.target.closest("#x-fx194")){ fix194Later = true; renderAll(); return; }
+    if(!e.target.closest("#b-fx194")) return;
     if(!canEdit() || !canMoney()){ toast("مالكش صلاحية تعدّل"); return; }
-    if(settings.fix193 || fix193Why().length){ renderAll(); return; }
-    var r = fix193Run(false);
-    settings.fix193 = { at:Date.now(), by:me || "" };
+    if(settings.fix194 || fix194Why().length){ renderAll(); return; }
+    var r = fix194Run(false);
+    settings.fix194 = { at:Date.now(), by:me || "" };
     saveSoon("cash"); saveSettings(); renderAll();
-    toast("اتسجّلت 5 شحنات فيسبوك — الخزنة " + money(r.cash) + " · رصيد فيسبوك " + money(r.meta), 4200);
+    toast("اتسجّلت 7 شحنات فيسبوك — الخزنة " + money(r.cash) + " · دلوقتي طابق رصيد فيسبوك", 4200);
   });
   function renderPrepaid(){
     var box = document.getElementById("pp-body"); if(!box) return;
@@ -641,7 +640,7 @@
       (rows.length ? "<div class='tbl-wrap'><table class='pp-t'><thead><tr><th>البيان</th><th class='num'>اتدفع</th><th>بيغطي</th><th class='num'>فاضل</th></tr></thead><tbody>" + rows.join("") + "</tbody></table></div>"
                    : "<p class='hint'>مفيش — كل المصاريف اتحسبت يوم دفعها.</p>") +
       "<p class='hintline'>كل يوم بيعدّي بيتحول جزء منها مصروف في قايمة الدخل. التغليف ومصاريف المرة الواحدة بتتحسب يوم الدفع — مش بتظهر هنا.</p></div>";
-    box.innerHTML = fix193HTML() + meta + subs;
+    box.innerHTML = fix194HTML() + meta + subs;
   }
   function metaRecPreview(){
     var el = document.getElementById("mr-prev"), v = document.getElementById("mr-bal").value;
